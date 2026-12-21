@@ -1,0 +1,13 @@
+.DS_Store
+*.qcow2
+*.vmdk
+*.oci
+*.raw
+*.img
+*.iso
+*.pem
+*.key
+*.ppk
+.env
+.env.*
+.oci/

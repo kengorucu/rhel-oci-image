@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Build a custom RHEL 9 image in Cockpit, upload it to Oracle Cloud Infrastructure, and launch an instance.">
+  <title>RHEL on OCI repository</title>
+  <style>
+    html { color-scheme: light dark; }
+    body { margin: 0; }
+  </style>
+</head>
+<body>
+<div id="rhel-repository-preview">
+  <header class="repo-heading">
+    <h1>rhel-oci-image</h1>
+    <p><a href="#direct-upload">Jump to the Image Builder upload steps</a></p>
+    <div class="branch"><code>main</code></div>
+  </header>
+  <div class="repo-layout">
+    <aside class="file-list" aria-label="Repository files">
+      <h2>Files</h2>
+      <button type="button" data-file="readme" aria-pressed="true">README.md</button>
+      <details open>
+        <summary>blueprints</summary>
+        <button type="button" data-file="oci" aria-pressed="false">rhel9-oci.toml</button>
+        <button type="button" data-file="original" aria-pressed="false">rhel9.toml</button>
+      </details>
+      <button type="button" data-file="ignore" aria-pressed="false">.gitignore</button>
+    </aside>
+    <main class="file-view" aria-label="Selected file">
+      <p class="file-path" aria-live="polite">README.md</p>
+      <article class="repo-content" data-panel="readme"><h1>Build and launch a custom RHEL 9 image on OCI</h1>
+<p>Build and upload a custom RHEL 9 image directly from <strong>Image Builder in the RHEL web console (Cockpit)</strong>. Then use the <strong>OCI Console</strong> to check image compatibility and launch the instance.</p>
+<p>Oracle and Red Hat demonstrated this Image Builder workflow on the x86_64 <strong>BM.Standard3.64</strong> shape using a RHEL 9.1 build host and a RHEL 9.0 target image. The original <code>rhel9.toml</code> in this repository matches the sample blueprint in that article. <a target="_blank" rel="noopener noreferrer" href="https://blogs.oracle.com/cloud-infrastructure/bare-metal-servers-oci-red-hat-enterprise-linux">Oracle&#39;s RHEL bare-metal walkthrough</a></p>
+<p>Oracle&#39;s general BYOI documentation describes VM imports and says bare-metal BYOI is unsupported. The bare-metal steps below follow the RHEL-specific Image Builder example. For a different shape, newer RHEL release, or current production rollout, confirm the exact shape and RHEL combination in the Red Hat catalog and confirm the direct-upload launch path with Oracle before deployment. <a target="_blank" rel="noopener noreferrer" href="https://docs.oracle.com/en-us/iaas/Content/Compute/References/bringyourownimage.htm">OCI Bring Your Own Image</a> · <a target="_blank" rel="noopener noreferrer" href="https://catalog.redhat.com/en/cloud/detail/220207">Red Hat Ecosystem Catalog</a></p>
+<h2>Before you start</h2>
+<ul>
+<li><strong>Build host.</strong> Use an updated, registered x86_64 RHEL 9 system with BaseOS and AppStream access. Image Builder must already appear in Cockpit, and you need administrative access or membership in the <code>weldr</code> group. Red Hat lists a minimum of two CPU cores, 4 GiB RAM, and 20 GiB free in the filesystem containing <code>/var/cache</code>. <a target="_blank" rel="noopener noreferrer" href="https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/9/html/composing_a_customized_rhel_system_image/installing-composer_composing-a-customized-rhel-system-image">Red Hat Image Builder setup</a></li>
+<li><strong>OCI upload destination.</strong> Have a private Object Storage bucket ready in the target region and collect its name, namespace, region identifier, compartment OCID, and tenancy OCID. The OCI user signing the upload needs permission to write objects to the bucket and import a Compute custom image. Ask your OCI administrator for the destination values and permissions before starting. <a target="_blank" rel="noopener noreferrer" href="https://docs.oracle.com/en-us/iaas/Content/Identity/Concepts/commonpolicies.htm">OCI image policies</a></li>
+<li><strong>OCI API signing key for direct upload.</strong> Cockpit uses this key to authenticate its Object Storage upload and Compute image import requests as the OCI user. Have that user&#39;s OCID and the PEM private key for a signing key registered to the user. A build that you download from Cockpit can leave <strong>Upload to OCI</strong> unchecked and requires no OCI signing key. Enter the key only in your authorized Cockpit session. Keep it out of the blueprint and GitHub. For the later instance launch, have a compatible x86_64 shape, an available subnet, and an SSH public key. <a target="_blank" rel="noopener noreferrer" href="https://docs.oracle.com/en-us/iaas/Content/API/Concepts/apisigningkey.htm">OCI API signing keys</a> · <a target="_blank" rel="noopener noreferrer" href="https://docs.oracle.com/en-us/iaas/Content/Compute/Tasks/launchinginstance.htm">OCI instance settings</a></li>
+</ul>
+<h2>1. Choose the blueprint</h2>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>When to use it</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><a href="blueprints/rhel9.toml">rhel9.toml</a></td>
+<td>Use this for the bare-metal example. It targets RHEL 9.0, includes firmware iSCSI boot arguments, and suppresses automatic guest network configuration. Confirm the builder still offers the target release and matching package sources.</td>
+</tr>
+<tr>
+<td><a href="blueprints/rhel9-oci.toml">rhel9-oci.toml</a></td>
+<td>Use this for the x86_64 VM path. It uses the build host&#39;s RHEL release and leaves networking and boot defaults to the OCI image type.</td>
+</tr>
+</tbody></table>
+<p>For the bare-metal example, keep the original settings together. The sample uses firmware iSCSI at boot and expects the primary interface to be configured without cloud-init&#39;s network setup or a default wired profile created by NetworkManager. The VM blueprint leaves those guest mechanisms available. The original also sets <code>crashkernel=auto</code>. Red Hat documents the RHEL 9 defaults to use if you adapt the blueprint and require working crash dumps. <a target="_blank" rel="noopener noreferrer" href="https://blogs.oracle.com/cloud-infrastructure/bare-metal-servers-oci-red-hat-enterprise-linux">Oracle&#39;s bare-metal blueprint</a> · <a target="_blank" rel="noopener noreferrer" href="https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/9/html/considerations_in_adopting_rhel_9/assembly_kernel_considerations-in-adopting-rhel-9">RHEL 9 kdump guidance</a></p>
+<h2>2. Import the blueprint in Cockpit</h2>
+<ol>
+<li>Download <a href="blueprints/rhel9.toml">rhel9.toml</a> for bare metal, or <a href="blueprints/rhel9-oci.toml">rhel9-oci.toml</a> for a VM.</li>
+<li>Sign in to your build host&#39;s Cockpit URL and open <strong>Image Builder</strong>. If the console shows limited access, switch to administrative access with an authorized account.</li>
+<li>Select <strong>Import blueprint</strong>. Choose the TOML file under <strong>Upload</strong>, then select <strong>Import</strong>.</li>
+<li>Open <strong>rhel-90-image</strong> for bare metal or <strong>rhel9-oci</strong> for a VM. Review <strong>Packages</strong> and <strong>Customizations</strong> and confirm the four iSCSI packages and the <code>sshd</code> and <code>kdump</code> services. <a target="_blank" rel="noopener noreferrer" href="https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/9/html/composing_a_customized_rhel_system_image/creating-system-images-with-composer-web-console-interface_composing-a-customized-rhel-system-image">Red Hat blueprint import</a></li>
+</ol>
+<h2 id="direct-upload">3. Build and upload directly to OCI in Cockpit</h2>
+<ol>
+<li><p>Select <strong>Create Image</strong> for the imported blueprint. Some versions put this action under the blueprint&#39;s <strong>Images</strong> tab.</p>
+</li>
+<li><p>Under <strong>Image output type</strong>, select <strong>Oracle Cloud Infrastructure (.qcow2)</strong>. Select the <strong>Upload to OCI</strong> checkbox, enter the virtual disk size, then click <strong>Next</strong>.</p>
+</li>
+<li><p>Under <strong>Upload to OCI – Authentication</strong>, enter the OCI <strong>User OCID</strong> and provide the matching API signing <strong>Private key</strong>. If your wizard shows <strong>Fingerprint</strong>, enter the fingerprint listed for that same API signing key. Oracle’s walkthrough shows this field. <a target="_blank" rel="noopener noreferrer" href="https://blogs.oracle.com/cloud-infrastructure/bare-metal-servers-oci-red-hat-enterprise-linux">Oracle Image Builder upload example</a></p>
+</li>
+<li><p>Under <strong>Upload to OCI – Destination</strong>, enter these values and click <strong>Next</strong>.</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Image name</strong></td>
+<td>The name you will look for under OCI Custom Images, for example <code>rhel9-oci-test</code>.</td>
+</tr>
+<tr>
+<td><strong>OCI bucket</strong></td>
+<td>The private Object Storage bucket name.</td>
+</tr>
+<tr>
+<td><strong>Bucket namespace</strong></td>
+<td>The Object Storage namespace shown for the bucket.</td>
+</tr>
+<tr>
+<td><strong>Bucket region</strong></td>
+<td>The region identifier, for example <code>us-ashburn-1</code>.</td>
+</tr>
+<tr>
+<td><strong>Bucket compartment</strong></td>
+<td>The compartment OCID for the bucket and the resulting custom image.</td>
+</tr>
+<tr>
+<td><strong>Bucket tenancy</strong></td>
+<td>The bucket&#39;s OCI tenancy OCID.</td>
+</tr>
+</tbody></table>
+</li>
+<li><p>Review the details and select <strong>Finish</strong>. Wait for the build and upload to complete in <strong>Images</strong>. Image Builder sends the disk through Object Storage and requests the Compute custom image import as part of the workflow. <a target="_blank" rel="noopener noreferrer" href="https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/9/html/composing_a_customized_rhel_system_image/creating-cloud-images-with-composer_composing-a-customized-rhel-system-image">Red Hat direct upload to OCI</a></p>
+</li>
+</ol>
+<h2>4. Enable the target shape and launch in the OCI Console</h2>
+<ol>
+<li>Select the region and compartment entered in Cockpit. Go to <strong>Compute → Custom Images</strong>, find the image by name, and wait for it to show <strong>Available</strong>.</li>
+<li>For an E6 Ax Standard bare-metal deployment, open the custom image, select <strong>Edit details</strong>, and choose <strong>BM.Standard.E6.Ax.192</strong> under compatible shapes when that option is available for the image. If your capacity is on the DenseIO variant, look for <strong>BM.DenseIO.E6.Ax.192</strong>. Save the selection. Verify support for the exact shape and RHEL release before launch. Oracle’s published walkthrough used <strong>BM.Standard3.64</strong> as its example. <a target="_blank" rel="noopener noreferrer" href="https://docs.oracle.com/en-us/iaas/Content/Compute/References/computeshapes.htm">OCI Compute shapes</a> · <a target="_blank" rel="noopener noreferrer" href="https://blogs.oracle.com/cloud-infrastructure/bare-metal-servers-oci-red-hat-enterprise-linux">Oracle bare-metal shape selection example</a></li>
+<li>From the image details page, select <strong>Create instance</strong>. Confirm the uploaded image is selected. Choose the validated <strong>Bare metal</strong> shape for the original blueprint, or a compatible <strong>Virtual machine</strong> shape for <code>rhel9-oci.toml</code>. Select the availability domain and a subnet reachable from your management network.</li>
+<li>Under <strong>Add SSH keys</strong>, provide your SSH public key. Select <strong>Create</strong> and wait for <strong>Running</strong>. Check the shape and primary VNIC on the instance details page. For the published bare-metal example, the SSH username is <code>cloud-user</code>.</li>
+<li>Use <strong>Console history</strong> to look for a RHEL login prompt and boot errors. A successful SSH login using the launch key verifies both guest network access and SSH key provisioning. <a target="_blank" rel="noopener noreferrer" href="https://docs.oracle.com/en-us/iaas/Content/Compute/Tasks/custom-images-launch.htm">OCI custom image launch</a> · <a target="_blank" rel="noopener noreferrer" href="https://docs.oracle.com/en-us/iaas/Content/Compute/Tasks/displayingconsole.htm">OCI console history</a></li>
+</ol>
+<h2>5. Update the launched host to the latest RHEL 9 release</h2>
+<p>After confirming that the instance boots and you can sign in, update <strong>the launched host</strong>. The latest RHEL 9 minor release as of December 21, 2026 is <strong>9.9</strong>. Check Red Hat’s release list for newer releases when following this guide. <a target="_blank" rel="noopener noreferrer" href="https://access.redhat.com/kb/red-hat-enterprise-linux-release-dates">Red Hat Enterprise Linux release dates</a></p>
+<ol>
+<li>Open <strong>Cockpit on the launched host</strong> with an administrative account. If Cockpit or <strong>Software Updates</strong> is missing, have the host administrator enable the web console and its software updates feature on that host. <a target="_blank" rel="noopener noreferrer" href="https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/9/html/managing_systems_using_the_rhel_9_web_console/getting-started-with-the-rhel-9-web-console_system-management-using-the-rhel-9-web-console">RHEL web console setup</a></li>
+<li>Confirm the host can reach its approved RHEL update source. For a host that uses Red Hat Subscription Management, open <strong>Subscriptions</strong> and register with the approved activation key and organization ID if needed. Confirm that the update source offers current RHEL 9 <strong>BaseOS</strong> and <strong>AppStream</strong> packages. If your organization pins the minor release or controls the permitted content in Satellite, have the repository administrator approve and enable the move to the current RHEL 9 release before continuing. <a target="_blank" rel="noopener noreferrer" href="https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/9/html/managing_systems_using_the_rhel_9_web_console/managing-subscriptions-in-the-web-console_system-management-using-the-rhel-9-web-console">RHEL web console subscriptions</a> · <a target="_blank" rel="noopener noreferrer" href="https://access.redhat.com/kb/238533">Red Hat release locks</a></li>
+<li>Open <strong>Software Updates</strong>, check for updates, and select <strong>Install all updates</strong>. Wait for the update to finish. Restart the host in your maintenance window when Cockpit prompts for a reboot. Keep OCI console access available for the first boot after the update. <a target="_blank" rel="noopener noreferrer" href="https://docs.redhat.com/en-us/documentation/red_hat_enterprise_linux/9/pdf/managing_systems_using_the_rhel_9_web_console/Red_Hat_Enterprise_Linux-9-Managing_systems_using_the_rhel_9_web_console-en-US.pdf#page=24">Red Hat web console update procedure</a></li>
+<li>After reconnecting, verify the RHEL release and running kernel in <strong>Overview</strong>. Reopen <strong>Software Updates</strong> to confirm the transaction succeeded. For bare metal, also confirm the updated kernel boots from the expected disk and the primary interface and SSH are reachable.</li>
+</ol>
+<h2>Troubleshooting</h2>
+<table>
+<thead>
+<tr>
+<th>What you see</th>
+<th>What to check</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Image Builder is missing in Cockpit</td>
+<td>Confirm the host has the Cockpit plug-in and that your account has access.</td>
+</tr>
+<tr>
+<td>Import or build fails in Cockpit</td>
+<td>Check the target release and package availability. If reproducing RHEL 9.0, the builder must have access to the matching package sources. Use <strong>Download logs</strong> from the image’s menu if available.</td>
+</tr>
+<tr>
+<td>The OCI output type or upload checkbox is missing</td>
+<td>Check that Cockpit is connected to a supported x86_64 RHEL Image Builder host and ask the host administrator to check the installed Image Builder version.</td>
+</tr>
+<tr>
+<td>Build succeeds but upload or import fails</td>
+<td>Use <strong>Download logs</strong> in Cockpit if available. Check that the API key matches the user, the bucket values match the destination, and the signing user has the required Object Storage and Compute permissions. If OCI shows the image in <strong>Importing</strong> or <strong>Failed</strong>, inspect its work request.</td>
+</tr>
+<tr>
+<td>The image is unavailable for the selected shape</td>
+<td>Check the image’s compatible shapes and confirm RHEL support for the shape and version in the <a target="_blank" rel="noopener noreferrer" href="https://catalog.redhat.com/cloud/detail/216977">Red Hat Ecosystem Catalog</a>.</td>
+</tr>
+<tr>
+<td>OCI reports Running but boot or SSH is unclear</td>
+<td>Review console history, the primary VNIC, and security rules. For the bare-metal blueprint, check the firmware iSCSI boot and primary interface configuration. For the VM blueprint, check guest DHCP and cloud-init.</td>
+</tr>
+</tbody></table>
+<p>Keep build outputs and credentials in approved storage. The GitHub repo contains the blueprints and this guide.</p>
+</article>
+      <div class="repo-content" data-panel="oci" hidden><pre><code># Derived from rhel9.toml for the Oracle Cloud Infrastructure output type.
+# The build host supplies the RHEL release.
+name = "rhel9-oci"
+description = "RHEL 9 image for direct upload to OCI and VM testing"
+version = "1.1.0"
+
+[[packages]]
+name = "iscsi-initiator-utils"
+version = "*"
+
+[[packages]]
+name = "iscsi-initiator-utils-iscsiuio"
+version = "*"
+
+[[packages]]
+name = "libiscsi"
+version = "*"
+
+[[packages]]
+name = "udisks2-iscsi"
+version = "*"
+
+[customizations.services]
+enabled = ["sshd", "kdump"]
+</code></pre></div>
+      <div class="repo-content" data-panel="original" hidden><pre><code># Notes:
+# - crashkernel=auto is set here but some shapes may
+# need crashkernel=512M
+# - At this time OCI manages baremetal networking so
+# Network Manager is disabled
+name = "rhel-90-image"
+description = "RHEL 9.0 image"
+version = "1.0.0"
+distro = "rhel-90"
+modules = []
+groups = []
+[[packages]]
+name = "iscsi-initiator-utils"
+version = "*"
+[[packages]]
+name = "iscsi-initiator-utils-iscsiuio"
+version = "*"
+[[packages]]
+name = "libiscsi"
+version = "*"
+[[packages]]
+name = "udisks2-iscsi"
+version = "*"
+[customizations.kernel]
+append = "rd.iscsi.ibft=1 rd.iscsi.firmware=1 rd.iscsi.param=node.session.timeo.replacement_timeout=6000 network-config=disabled crashkernel=auto"
+[customizations.services]
+enabled = ["sshd", "kdump"]
+[[customizations.files]]
+path = "/etc/cloud/cloud.cfg.d/98_network_activation.cfg"
+mode = "644"
+user = "root"
+group = "root"
+data = "disable_network_activation: true\n"
+[[customizations.files]]
+path = "/etc/cloud/cloud.cfg.d/99_network.cfg"
+mode = "644"
+user = "root"
+group = "root"
+data = "network:\n  config: disabled\n"
+[[customizations.files]]
+path = "/etc/NetworkManager/conf.d/80-oci.conf"
+mode = "644"
+user = "root"
+group = "root"
+data = "# This prevents Network Manager from automatically creating\n# connections for the OCI network interfaces\n[main]\nno-auto-default=*\n"
+</code></pre></div>
+      <div class="repo-content" data-panel="ignore" hidden><pre><code>.DS_Store
+*.qcow2
+*.vmdk
+*.oci
+*.raw
+*.img
+*.iso
+*.pem
+*.key
+*.ppk
+.env
+.env.*
+.oci/
+</code></pre></div>
+    </main>
+  </div>
+</div>
+<style>
+#rhel-repository-preview {
+  color-scheme: light dark;
+  --oracle-red: #C74634;
+  --neutral-30: #F1EFED;
+  --pine-170: #1E3224;
+  --pine-140: #33553C;
+  --pine-100: #4C825C;
+  --bark: #312D2A;
+  --yellow-170: #F0CC72;
+  --paper: light-dark(#FFFFFF, #25211E);
+  --canvas: light-dark(var(--neutral-30), var(--bark));
+  --ink: light-dark(var(--bark), var(--neutral-30));
+  --muted: light-dark(#514B46, #D6CFC8);
+  --line: light-dark(#D4CFCA, #5F594F);
+  --link: light-dark(var(--pine-140), var(--yellow-170));
+  --selected: light-dark(#E3EDE5, var(--pine-140));
+  --sans: "Oracle Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", sans-serif;
+  background: var(--canvas);
+  color: var(--ink);
+  font: 16px/1.6 var(--sans);
+}
+#rhel-repository-preview *, #rhel-repository-preview *::before { box-sizing: border-box; }
+#rhel-repository-preview [hidden] { display: none; }
+#rhel-repository-preview .repo-heading {
+  padding: 20px clamp(16px, 4vw, 36px) 22px;
+  padding-inline-end: max(76px, 4vw);
+  background: var(--pine-170);
+  color: var(--neutral-30);
+  border-top: 5px solid var(--oracle-red);
+  border-bottom: 2px solid var(--pine-100);
+}
+#rhel-repository-preview .repo-heading h1 {
+  margin: 3px 0 0;
+  font: 600 clamp(24px, 4vw, 36px)/1.2 var(--sans);
+  overflow-wrap: anywhere;
+}
+#rhel-repository-preview .repo-heading p { margin: 6px 0 0; }
+#rhel-repository-preview .repo-heading a { color: var(--yellow-170); }
+#rhel-repository-preview .branch { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; font-size: .84rem; color: var(--neutral-30); margin-top: 10px; }
+#rhel-repository-preview .branch span { margin-left: 6px; }
+#rhel-repository-preview .repo-layout {
+  display: grid;
+  grid-template-columns: minmax(150px, 180px) minmax(0, 1fr);
+  align-items: start;
+}
+#rhel-repository-preview .file-list { padding: 18px 0; }
+#rhel-repository-preview .file-list h2 { margin: 0 16px 6px; font-size: .9rem; font-weight: 700; }
+#rhel-repository-preview .file-list button, #rhel-repository-preview summary { padding: 8px 16px; }
+#rhel-repository-preview .file-list button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  border: 0;
+  border-inline-start: 3px solid transparent;
+  background: transparent;
+  color: inherit;
+  font: 500 .875rem/1.4 var(--sans);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+#rhel-repository-preview .file-list button[aria-pressed="true"] {
+  color: light-dark(var(--pine-170), var(--neutral-30));
+  background: var(--selected);
+  border-inline-start-color: var(--oracle-red);
+  font-weight: 700;
+}
+#rhel-repository-preview details button { padding-inline-start: 27px; }
+#rhel-repository-preview .file-view { background: var(--paper); border-inline-start: 1px solid var(--line); }
+#rhel-repository-preview .file-path { padding: 12px clamp(15px, 4vw, 32px); margin: 0; border-bottom: 1px solid var(--line); color: var(--muted); overflow-wrap: anywhere; font: .83rem/1.4 ui-monospace, monospace; }
+#rhel-repository-preview .repo-content { min-width: 0; max-width: 82ch; padding: 22px clamp(15px, 4vw, 32px) 34px; overflow-wrap: anywhere; }
+#rhel-repository-preview .repo-content h1 { font: 600 clamp(22px, 3.5vw, 30px)/1.25 var(--sans); margin: 0 0 12px; }
+#rhel-repository-preview .repo-content h2 { font-size: 1.17rem; line-height: 1.3; margin: 1.45em 0 .5em; }
+#rhel-repository-preview .repo-content p { margin: .7em 0; }
+#rhel-repository-preview .repo-content li + li { margin-top: .48em; }
+#rhel-repository-preview .repo-content ol, #rhel-repository-preview .repo-content ul { padding-inline-start: 1.4em; }
+#rhel-repository-preview a { color: var(--link); text-decoration: underline; text-underline-offset: .15em; }
+#rhel-repository-preview pre { margin: .75em 0; padding: 12px; background: var(--canvas); border: 1px solid var(--line); white-space: pre-wrap; overflow-wrap: anywhere; font: .83rem/1.5 ui-monospace, monospace; }
+#rhel-repository-preview pre:first-child { margin-top: 0; }
+#rhel-repository-preview .repo-content code { color: inherit; background: var(--canvas); border-radius: 2px; padding: .05em .25em; }
+#rhel-repository-preview pre code, #rhel-repository-preview .branch code { color: inherit; background: transparent; padding: 0; }
+
+#rhel-repository-preview table { width: 100%; border-collapse: collapse; font-size: .9em; }
+#rhel-repository-preview th, #rhel-repository-preview td { padding: 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+#rhel-repository-preview th { background: var(--canvas); }
+@media (max-width: 565px) {
+  #rhel-repository-preview .repo-layout { grid-template-columns: 1fr; }
+  #rhel-repository-preview .file-view { border-inline-start: 0; border-top: 1px solid var(--line); }
+}
+@media (pointer: coarse) {
+  #rhel-repository-preview .file-list button, #rhel-repository-preview summary { min-height: 44px; }
+}
+</style>
+
+<script>
+const repositoryPreview = document.getElementById('rhel-repository-preview');
+const filePaths = {readme: 'README.md', oci: 'blueprints/rhel9-oci.toml', original: 'blueprints/rhel9.toml', ignore: '.gitignore'};
+function showRepositoryFile(file) {
+  repositoryPreview.querySelector('.file-path').textContent = filePaths[file];
+  for (const button of repositoryPreview.querySelectorAll('[data-file]')) {
+    button.setAttribute('aria-pressed', String(button.dataset.file === file));
+  }
+  for (const panel of repositoryPreview.querySelectorAll('[data-panel]')) {
+    panel.hidden = panel.dataset.panel !== file;
+  }
+}
+repositoryPreview.addEventListener('click', (event) => {
+  const link = event.target.closest('a[href]');
+  const linkFile = { 'blueprints/rhel9-oci.toml': 'oci', 'blueprints/rhel9.toml': 'original' };
+  if (link?.getAttribute('href') === '#direct-upload') {
+    showRepositoryFile('readme');
+    return;
+  }
+  const button = event.target.closest('button[data-file]');
+  const file = button?.dataset.file ?? (link ? linkFile[link.getAttribute('href')] : undefined);
+  if (!file) return;
+  if (link) event.preventDefault();
+  showRepositoryFile(file);
+  if (link) repositoryPreview.querySelector('[data-file="' + file + '"]').focus();
+});
+</script>
+</body>
+</html>
