@@ -1,6 +1,6 @@
-# Build and launch a custom RHEL 9 image on OCI
+# Build and launch a custom RHEL 9 image on OCI bare metal
 
-Build and upload a custom RHEL 9 image directly from **Image Builder in the RHEL web console (Cockpit)**. Then use the **OCI Console** to check image compatibility and launch the instance.
+Build and upload a custom RHEL 9 image directly from **Image Builder in the RHEL web console (Cockpit)**. Then use the **OCI Console** to check image compatibility and launch the bare-metal instance.
 
 Oracle and Red Hat demonstrated this Image Builder workflow on the x86_64 **BM.Standard3.64** shape using a RHEL 9.1 build host and a RHEL 9.0 target image. The original `rhel9.toml` in this repository matches the sample blueprint in that article. [Oracle's RHEL bare-metal walkthrough](https://blogs.oracle.com/cloud-infrastructure/bare-metal-servers-oci-red-hat-enterprise-linux)
 
@@ -12,21 +12,18 @@ Oracle's general BYOI documentation describes VM imports and says bare-metal BYO
 - **OCI upload destination.** Have a private Object Storage bucket ready in the target region and collect its name, namespace, region identifier, compartment OCID, and tenancy OCID. The OCI user signing the upload needs permission to write objects to the bucket and import a Compute custom image. Ask your OCI administrator for the destination values and permissions before starting. [OCI image policies](https://docs.oracle.com/en-us/iaas/Content/Identity/Concepts/commonpolicies.htm)
 - **OCI API signing key for direct upload.** Cockpit uses this key to authenticate its Object Storage upload and Compute image import requests as the OCI user. Have that user's OCID and the PEM private key for a signing key registered to the user. A build that you download from Cockpit can leave **Upload to OCI** unchecked and requires no OCI signing key. Enter the key only in your authorized Cockpit session. Keep it out of the blueprint and GitHub. For the later instance launch, have a compatible x86_64 shape, an available subnet, and an SSH public key. [OCI API signing keys](https://docs.oracle.com/en-us/iaas/Content/API/Concepts/apisigningkey.htm) · [OCI instance settings](https://docs.oracle.com/en-us/iaas/Content/Compute/Tasks/launchinginstance.htm)
 
-## 1. Choose the blueprint
+## 1. Use the bare-metal blueprint
 
-| File | When to use it |
-| --- | --- |
-| [rhel9.toml](blueprints/rhel9.toml) | Use this for the bare-metal example. It targets RHEL 9.0, includes firmware iSCSI boot arguments, and suppresses automatic guest network configuration. Confirm the builder still offers the target release and matching package sources. |
-| [rhel9-oci.toml](blueprints/rhel9-oci.toml) | Use this for the x86_64 VM path. It uses the build host's RHEL release and leaves networking and boot defaults to the OCI image type. |
+Use the original [rhel9.toml](blueprints/rhel9.toml). It imports as `rhel-90-image` and targets RHEL 9.0 (`rhel-90`). Confirm that Image Builder offers the target release and that the matching package sources are available before starting the build.
 
-For the bare-metal example, keep the original settings together. The sample uses firmware iSCSI at boot and expects the primary interface to be configured without cloud-init's network setup or a default wired profile created by NetworkManager. The VM blueprint leaves those guest mechanisms available. The original also sets `crashkernel=auto`. Red Hat documents the RHEL 9 defaults to use if you adapt the blueprint and require working crash dumps. [Oracle's bare-metal blueprint](https://blogs.oracle.com/cloud-infrastructure/bare-metal-servers-oci-red-hat-enterprise-linux) · [RHEL 9 kdump guidance](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/9/html/considerations_in_adopting_rhel_9/assembly_kernel_considerations-in-adopting-rhel-9)
+Keep the original settings together. The blueprint uses firmware iSCSI at boot, disables cloud-init's network setup, and prevents NetworkManager from creating a default wired profile. It also sets `crashkernel=auto`. Red Hat documents the RHEL 9 defaults to use if you adapt the blueprint and require working crash dumps. [Oracle's bare-metal blueprint](https://blogs.oracle.com/cloud-infrastructure/bare-metal-servers-oci-red-hat-enterprise-linux) · [RHEL 9 kdump guidance](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/9/html/considerations_in_adopting_rhel_9/assembly_kernel_considerations-in-adopting-rhel-9)
 
 ## 2. Import the blueprint in Cockpit
 
-1. Download [rhel9.toml](blueprints/rhel9.toml) for bare metal, or [rhel9-oci.toml](blueprints/rhel9-oci.toml) for a VM.
+1. Download [rhel9.toml](blueprints/rhel9.toml).
 2. Sign in to your build host's Cockpit URL and open **Image Builder**. If the console shows limited access, switch to administrative access with an authorized account.
 3. Select **Import blueprint**. Choose the TOML file under **Upload**, then select **Import**.
-4. Open **rhel-90-image** for bare metal or **rhel9-oci** for a VM. Review **Packages** and **Customizations** and confirm the four iSCSI packages and the `sshd` and `kdump` services. [Red Hat blueprint import](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/9/html/composing_a_customized_rhel_system_image/creating-system-images-with-composer-web-console-interface_composing-a-customized-rhel-system-image)
+4. Open **rhel-90-image**. Review **Packages** and **Customizations** and confirm the four iSCSI packages and the `sshd` and `kdump` services. [Red Hat blueprint import](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/9/html/composing_a_customized_rhel_system_image/creating-system-images-with-composer-web-console-interface_composing-a-customized-rhel-system-image)
 
 ## 3. Build and upload directly to OCI in Cockpit
 
@@ -50,7 +47,7 @@ For the bare-metal example, keep the original settings together. The sample uses
 
 1. Select the region and compartment entered in Cockpit. Go to **Compute → Custom Images**, find the image by name, and wait for it to show **Available**.
 2. For an E6 Ax Standard bare-metal deployment, open the custom image, select **Edit details**, and choose **BM.Standard.E6.Ax.192** under compatible shapes when that option is available for the image. If your capacity is on the DenseIO variant, look for **BM.DenseIO.E6.Ax.192**. Save the selection. Verify support for the exact shape and RHEL release before launch. Oracle’s published walkthrough used **BM.Standard3.64** as its example. [OCI Compute shapes](https://docs.oracle.com/en-us/iaas/Content/Compute/References/computeshapes.htm) · [Oracle bare-metal shape selection example](https://blogs.oracle.com/cloud-infrastructure/bare-metal-servers-oci-red-hat-enterprise-linux)
-3. From the image details page, select **Create instance**. Confirm the uploaded image is selected. Choose the validated **Bare metal** shape for the original blueprint, or a compatible **Virtual machine** shape for `rhel9-oci.toml`. Select the availability domain and a subnet reachable from your management network.
+3. From the image details page, select **Create instance**. Confirm the uploaded image is selected and choose the validated **Bare metal** shape. Select the availability domain and a subnet reachable from your management network.
 4. Under **Add SSH keys**, provide your SSH public key. Select **Create** and wait for **Running**. Check the shape and primary VNIC on the instance details page. For the published bare-metal example, the SSH username is `cloud-user`.
 5. Use **Console history** to look for a RHEL login prompt and boot errors. A successful SSH login using the launch key verifies both guest network access and SSH key provisioning. [OCI custom image launch](https://docs.oracle.com/en-us/iaas/Content/Compute/Tasks/custom-images-launch.htm) · [OCI console history](https://docs.oracle.com/en-us/iaas/Content/Compute/Tasks/displayingconsole.htm)
 
@@ -72,12 +69,12 @@ After confirming that the instance boots and you can sign in, update **the launc
 | The OCI output type or upload checkbox is missing | Check that Cockpit is connected to a supported x86_64 RHEL Image Builder host and ask the host administrator to check the installed Image Builder version. |
 | Build succeeds but upload or import fails | Use **Download logs** in Cockpit if available. Check that the API key matches the user, the bucket values match the destination, and the signing user has the required Object Storage and Compute permissions. If OCI shows the image in **Importing** or **Failed**, inspect its work request. |
 | The image is unavailable for the selected shape | Check the image’s compatible shapes and confirm RHEL support for the shape and version in the [Red Hat Ecosystem Catalog](https://catalog.redhat.com/cloud/detail/216977). |
-| OCI reports Running but boot or SSH is unclear | Review console history, the primary VNIC, and security rules. For the bare-metal blueprint, check the firmware iSCSI boot and primary interface configuration. For the VM blueprint, check guest DHCP and cloud-init. |
+| OCI reports Running but boot or SSH is unclear | Review console history for firmware iSCSI boot errors. Check the primary VNIC, the guest's primary interface configuration, and the subnet's security rules. |
 
-Keep build outputs and credentials in approved storage. The GitHub repo contains the blueprints and this guide.
+Keep build outputs and credentials in approved storage. The GitHub repo contains the original blueprint and this guide.
 
 ## Redwood webpage
 
-Open [docs/index.html](docs/index.html) in a browser to read the guide and inspect both blueprints. The page uses Oracle Red `#C74634` and uses Oracle Sans when it is installed locally.
+Open [docs/index.html](docs/index.html) in a browser to read the guide and inspect the original blueprint. The page uses Oracle Red `#C74634` and uses Oracle Sans when it is installed locally.
 
 To publish it after pushing the repo, select **Settings → Pages → Deploy from a branch**, then choose **main** and **/docs**. [GitHub Pages publishing settings](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)
