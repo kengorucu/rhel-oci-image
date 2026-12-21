@@ -72,9 +72,3 @@ After confirming that the instance boots and you can sign in, update **the launc
 | OCI reports Running but boot or SSH is unclear | Review console history for firmware iSCSI boot errors. Check the primary VNIC, the guest's primary interface configuration, and the subnet's security rules. |
 
 Keep build outputs and credentials in approved storage. The GitHub repo contains the original blueprint and this guide.
-
-## Redwood webpage
-
-Open [docs/index.html](docs/index.html) in a browser to read the guide and inspect the original blueprint. The page uses Oracle Red `#C74634` and uses Oracle Sans when it is installed locally.
-
-To publish it after pushing the repo, select **Settings → Pages → Deploy from a branch**, then choose **main** and **/docs**. [GitHub Pages publishing settings](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)
